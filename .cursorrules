@@ -1,0 +1,347 @@
+# Hono Microservice - Cursor Rules
+
+## Estrutura e Organização
+
+### Rotas (src/routes/)
+- **NUNCA** crie controllers estilo Ruby on Rails
+- **SEMPRE** escreva handlers inline diretamente após a definição do path
+- Use `app.route()` para modularizar rotas em arquivos separados
+- Mantenha chaining de métodos (`.use()`, `.get()`, `.post()`, etc.) para type inference
+- Exporte tipos para RPC: `export type RouteNameRoutesType = typeof routeNameRoutes;`
+- Cada arquivo de rota deve exportar uma instância de `Hono` e seu tipo
+
+Exemplo correto:
+```typescript
+export const currencyRoutes = new Hono()
+  .use("/convert", middleware)
+  .post("/convert", async (c) => {
+    const body = await c.req.json();
+    // handler inline
+    return c.json(result);
+  });
+
+export type CurrencyRoutesType = typeof currencyRoutes;
+```
+
+Exemplo INCORRETO (não fazer):
+```typescript
+// ❌ NÃO criar controllers separados
+const convertCurrency = (c: Context) => { ... }
+app.post("/convert", convertCurrency);
+```
+
+### Services (src/services/)
+- Use classes para encapsular lógica de negócio
+- Métodos privados para validação e helpers internos
+- Métodos públicos para operações expostas
+- Sempre use `logger` para logging estruturado
+- Use `retryWithBackoff` e `fetchWithTimeout` para chamadas externas
+- Implemente cache quando apropriado (Redis)
+- Exporte instância singleton: `export const serviceName = new ServiceName();`
+
+### Middleware (src/middleware/)
+- Sempre tipar com `Context<{ Variables: AppVariables }>`
+- Use `async (c, next) => { await next(); }` pattern
+- Middleware deve ser exportado como função ou factory function
+- Adicione headers apropriados (X-Request-ID, X-RateLimit-*, etc.)
+- Trate erros graciosamente (fail open quando apropriado)
+
+### Database (src/db/)
+- Use Drizzle ORM para todas as operações
+- Schemas devem usar tipos do Drizzle (`pgTable`, `varchar`, `uuid`, etc.)
+- Migrations devem ser geradas com `drizzle-kit generate:pg`
+- Seeders seguem padrão Laravel (BaseSeeder + seeders específicos)
+- Use `db.query` para queries simples, SQL direto apenas quando necessário
+
+## Validação e Sanitização
+
+### Zod Schemas (src/utils/validation.ts)
+- **SEMPRE** valide inputs com Zod antes de processar
+- Use `.transform()` para sanitização (email, phone, name, etc.)
+- Defina limites apropriados (min, max, length)
+- Exporte tipos: `export type SchemaName = z.infer<typeof schemaName>;`
+- Use `z.coerce` para query params que precisam conversão
+
+### Sanitização (src/utils/sanitize.ts)
+- Sempre sanitize: emails (lowercase, trim), phones (apenas números), names (trim, capitalize)
+- Valide URLs com `validateURL`
+- Valide códigos ISO (4217 para moedas, 3166 para países)
+- Use funções utilitárias reutilizáveis
+
+## Tratamento de Erros
+
+### Error Handling (src/utils/errors.ts)
+- Use `AppError` para erros de aplicação com statusCode e code
+- Use `ErrorCode` enum para códigos padronizados
+- `handleError()` centraliza tratamento de todos os erros
+- ZodError deve retornar 400 com detalhes de validação
+- HTTPException do Hono para erros HTTP
+- Sempre inclua `code` no response de erro
+
+### Error Codes (src/utils/errorCodes.ts)
+- Use enum para todos os códigos de erro
+- Códigos devem ser UPPER_SNAKE_CASE
+- Adicione novos códigos conforme necessário
+
+## Logging
+
+### Structured Logging (src/utils/logger.ts)
+- Use Pino para logging estruturado
+- Sempre inclua `requestId` nos logs
+- Use níveis apropriados: `logger.info()`, `logger.error()`, `logger.warn()`, `logger.debug()`
+- Logs devem ser objetos estruturados, não strings simples
+- Não logue erros de validação (400) como erros críticos
+
+Exemplo:
+```typescript
+logger.info({
+  requestId,
+  method,
+  path: endpoint,
+  status,
+  duration: `${duration}ms`,
+}, 'Request completed');
+```
+
+## TypeScript
+
+### Tipos e Interfaces
+- Defina `AppVariables` para contexto Hono customizado
+- Exporte tipos de rotas: `export type RouteNameRoutesType = typeof routeNameRoutes;`
+- Exporte `AppType` do app principal: `export type AppType = typeof app;`
+- Use `type` para tipos, `interface` para objetos extensíveis
+- Tipos de resposta da API devem estar em `src/types/index.ts`
+
+### Context Typing
+- Sempre tipar Hono app: `new Hono<{ Variables: AppVariables }>()`
+- Middleware deve usar: `Context<{ Variables: AppVariables }>`
+- Use `c.get('requestId')` para acessar variáveis do contexto
+
+## API Design
+
+### Versionamento
+- Rotas devem estar em `/api/v1/`
+- Manter rotas antigas `/api/` para compatibilidade
+- Adicionar header `X-API-Version: v1` nas respostas
+
+### Paginação
+- Use `limit` e `offset` para paginação
+- Retorne estrutura padronizada:
+```typescript
+{
+  data: T[],
+  pagination: {
+    total: number,
+    page: number,
+    perPage: number,
+    totalPages: number,
+    hasNext: boolean,
+    hasPrev: boolean
+  }
+}
+```
+
+### Filtros e Ordenação
+- Query params para filtros: `countryCode`, `productId`, `email`, `dateFrom`, `dateTo`
+- Ordenação: `sortBy` e `sortOrder` (asc/desc)
+- Valide todos os query params com Zod
+
+### Headers
+- `X-Request-ID`: Request ID único
+- `X-API-Version`: Versão da API
+- `X-RateLimit-*`: Rate limiting info
+- `Cache-Control`: Cache headers apropriados
+- `ETag`: Para conditional requests
+- `Content-Encoding: gzip`: Para respostas comprimidas
+
+## Segurança
+
+### Rate Limiting
+- Implemente rate limiting por endpoint
+- Use Upstash Ratelimit com Redis
+- Headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`
+- Fail open se Redis não disponível (dev)
+
+### Body Size Limits
+- Limite tamanho de request body por endpoint
+- Currency: 10KB
+- Leads: 1MB
+- Retorne 413 se exceder
+
+### Idempotency
+- Use header `Idempotency-Key` para operações POST
+- Cache resposta por 24 horas
+- Retorne resposta cached se key já processada
+
+## Performance
+
+### Caching
+- Cache currency rates em Redis (TTL apropriado)
+- Cache geolocation results
+- Cache valid currencies list
+- Use `Cache-Control` headers apropriados
+- Implemente ETags para conditional requests
+
+### Compression
+- Comprima respostas > 1KB com gzip
+- Use `compressionMiddleware` globalmente
+- Verifique `Accept-Encoding` header
+
+### Database
+- Use índices apropriados (ver migrations)
+- Prefira `db.query` para queries simples
+- Use SQL direto apenas quando Drizzle não suporta (joins complexos)
+
+## External APIs
+
+### Timeout e Retry
+- **SEMPRE** use `fetchWithTimeout` para chamadas externas
+- **SEMPRE** use `retryWithBackoff` para resiliência
+- Timeout padrão: 5 segundos
+- Retry: 3 tentativas com backoff exponencial
+
+### Error Handling
+- Trate erros de API externa graciosamente
+- Log erros mas não quebre o fluxo principal quando possível
+- Use fallbacks quando apropriado
+
+## Bun Runtime
+
+### Server Setup
+- Use `Bun.serve()` para servidor
+- Verifique `import.meta.main` antes de iniciar servidor
+- Use `@ts-ignore` para globals do Bun quando necessário
+- Port e hostname via env vars: `PORT`, `HOST`
+
+### Graceful Shutdown
+- Implemente handlers para `SIGTERM` e `SIGINT`
+- Aguarde requisições em andamento completarem (10s timeout)
+- Log shutdown apropriadamente
+
+## Testing
+
+### E2E Tests (tests/e2e/)
+- Use `testClient` do Hono para testes
+- Teste todos os endpoints principais
+- Use emails únicos para evitar conflitos (Date.now())
+- Valide estrutura de resposta (pagination, etc.)
+
+## Imports
+
+### Ordem de Imports
+1. Imports de ambiente/config primeiro
+2. Imports de bibliotecas externas (hono, zod, etc.)
+3. Imports de middlewares
+4. Imports de routes
+5. Imports de types
+6. Imports de utils (errors, logger, etc.)
+7. Imports de services
+
+### Path Aliases
+- Use paths relativos: `../middleware/...`
+- Não use aliases de path (mantém compatibilidade)
+
+## Comentários e Documentação
+
+### Comentários
+- Comente lógica complexa
+- Comente TTLs e timeouts (ex: `// 5 minutos`)
+- Comente fallbacks e edge cases
+- Use comentários em português (projeto em PT-BR)
+
+### JSDoc
+- Use JSDoc para funções públicas de services
+- Documente parâmetros e retornos
+- Exemplo:
+```typescript
+/**
+ * Converte valor entre moedas
+ * @param amount - Valor a converter
+ * @param fromCurrency - Moeda origem (ISO 4217)
+ * @param toCurrency - Moeda destino (ISO 4217)
+ * @returns Resultado da conversão com rate e timestamp
+ */
+```
+
+## Naming Conventions
+
+### Arquivos
+- Routes: `kebab-case.ts` (ex: `currency.ts`, `leads.ts`)
+- Services: `kebab-case.service.ts`
+- Middleware: `camelCase.ts` (ex: `rateLimit.ts`, `requestId.ts`)
+- Utils: `camelCase.ts` (ex: `errors.ts`, `validation.ts`)
+
+### Variáveis e Funções
+- camelCase para variáveis e funções
+- PascalCase para classes e tipos
+- UPPER_SNAKE_CASE para constantes
+- Prefixo `is`, `has`, `get`, `set` quando apropriado
+
+### Exports
+- Named exports para routes: `export const routeNameRoutes = ...`
+- Named exports para services: `export const serviceName = new ServiceName();`
+- Default export apenas para app principal: `export default app;`
+- Types sempre named exports: `export type TypeName = ...`
+
+## Environment Variables
+
+### Configuração
+- Carregue env vars no início: `import "./config/env";`
+- Use `process.env.VAR_NAME` com fallbacks apropriados
+- Documente todas as vars em `.env.example`
+- Valide vars críticas no startup
+
+## Code Quality
+
+### General Rules
+- **NUNCA** use `any` sem justificativa e `@ts-ignore`
+- Prefira `const` sobre `let`
+- Use async/await sobre Promises.then()
+- Evite try/catch redundantes (deixe error handler global tratar)
+- Mantenha funções pequenas e focadas
+- Evite lógica complexa em handlers (mover para services)
+
+### Error Handling
+- Não faça try/catch em handlers a menos que necessário
+- Deixe `onError` global tratar erros
+- Use `AppError` para erros de negócio
+- Use `HTTPException` para erros HTTP específicos
+
+### Performance
+- Evite N+1 queries (use includes/joins)
+- Use cache quando apropriado
+- Limite tamanho de responses
+- Use paginação para listas grandes
+
+## Checklist para Novas Features
+
+Ao adicionar nova rota/endpoint:
+- [ ] Handler inline (não controller)
+- [ ] Validação com Zod schema
+- [ ] Sanitização de inputs
+- [ ] Rate limiting apropriado
+- [ ] Body size limit se POST/PUT
+- [ ] Idempotency se POST
+- [ ] Cache headers se GET
+- [ ] ETag se GET
+- [ ] Logging estruturado
+- [ ] Error handling apropriado
+- [ ] Export tipo para RPC
+- [ ] Testes E2E
+- [ ] Documentação OpenAPI
+
+Ao adicionar novo service:
+- [ ] Classe com métodos privados/públicos
+- [ ] Logging estruturado
+- [ ] Timeout e retry para APIs externas
+- [ ] Cache quando apropriado
+- [ ] Error handling com AppError
+- [ ] Export singleton instance
+
+Ao adicionar novo middleware:
+- [ ] Tipagem correta com Context
+- [ ] Headers apropriados
+- [ ] Error handling gracioso
+- [ ] Fail open quando apropriado
+- [ ] Documentação de uso
+

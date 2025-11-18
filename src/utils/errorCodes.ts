@@ -1,0 +1,34 @@
+/**
+ * Códigos de erro padronizados da API
+ */
+export enum ErrorCode {
+  // Validação
+  VALIDATION_ERROR = 'VALIDATION_ERROR',
+  
+  // Recursos não encontrados
+  CURRENCY_NOT_FOUND = 'CURRENCY_NOT_FOUND',
+  COUNTRY_NOT_FOUND = 'COUNTRY_NOT_FOUND',
+  LEAD_NOT_FOUND = 'LEAD_NOT_FOUND',
+  
+  // Conflitos
+  DUPLICATE_LEAD = 'DUPLICATE_LEAD',
+  
+  // Rate limiting
+  RATE_LIMIT_EXCEEDED = 'RATE_LIMIT_EXCEEDED',
+  
+  // Erros de serviço
+  EXTERNAL_API_ERROR = 'EXTERNAL_API_ERROR',
+  DATABASE_ERROR = 'DATABASE_ERROR',
+  CACHE_ERROR = 'CACHE_ERROR',
+  
+  // Erros genéricos
+  INTERNAL_SERVER_ERROR = 'INTERNAL_SERVER_ERROR',
+  BAD_REQUEST = 'BAD_REQUEST',
+  UNAUTHORIZED = 'UNAUTHORIZED',
+  FORBIDDEN = 'FORBIDDEN',
+  NOT_FOUND = 'NOT_FOUND',
+  
+  // Request size
+  REQUEST_TOO_LARGE = 'REQUEST_TOO_LARGE',
+}
+
