@@ -1,6 +1,6 @@
-# Arquitetura do Microservice
+# Arquitetura do Hono Flash
 
-Este documento descreve a arquitetura, padrões de design e decisões técnicas do boilerplate Hono.
+Este documento descreve a arquitetura, padrões de design e decisões técnicas do **Hono Flash** - um boilerplate completo para microserviços usando Hono.
 
 ## Visão Geral
 

@@ -5,6 +5,7 @@
     "moduleResolution": "bundler",
     "strict": true,
     "skipLibCheck": true,
+    "lib": ["ESNext", "DOM"],
     "types": ["node", "bun-types"],
     "jsx": "react-jsx",
     "jsxImportSource": "hono/jsx",

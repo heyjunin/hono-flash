@@ -1,16 +1,21 @@
 import { Hono } from "hono";
 import { bodySizeLimitMiddleware } from "../middleware/bodySizeLimit";
 import { idempotencyMiddleware } from "../middleware/idempotency";
+import { requireOrganization } from "../middleware/organization";
 import { leadsService } from "../services/leads.service";
 import {
   leadSchema,
   leadsBatchSchema,
   leadsQuerySchema,
 } from "../utils/validation";
+import type { AppVariables, AuthType, OrganizationType } from "../types";
 
-export const leadsRoutes = new Hono()
+export const leadsRoutes = new Hono<{
+  Variables: AppVariables & AuthType & OrganizationType;
+}>()
   .use("/", idempotencyMiddleware)
   .use("/", bodySizeLimitMiddleware(1024 * 1024)) // 1MB para leads
+  // POST / - Criação pública (permite captura de leads sem autenticação)
   .post("/", async (c) => {
     const body = await c.req.json();
     const validated = leadSchema.parse(body);
@@ -18,9 +23,13 @@ export const leadsRoutes = new Hono()
     // Adiciona source se não foi informado (pega do referer)
     const source = validated.source || c.req.header("referer") || "unknown";
 
+    // Se autenticado, usa organizationId do contexto, senão null
+    const organizationId = c.get("organizationId") || null;
+
     const result = await leadsService.createLead(
       { ...validated, source },
-      c.req.raw
+      c.req.raw,
+      organizationId
     );
 
     return c.json(result, 201);
@@ -36,13 +45,19 @@ export const leadsRoutes = new Hono()
       source: lead.source || source,
     }));
 
+    // Se autenticado, usa organizationId do contexto, senão null
+    const organizationId = c.get("organizationId") || null;
+
     const result = await leadsService.createLeadsBatch(
       { leads: leadsWithSource },
-      c.req.raw
+      c.req.raw,
+      organizationId
     );
 
     return c.json(result, 201);
   })
+  // GET / - Listagem protegida (requer organização)
+  .use("/", requireOrganization)
   .get("/", async (c) => {
     const query = leadsQuerySchema.parse({
       limit: c.req.query("limit"),
@@ -56,7 +71,9 @@ export const leadsRoutes = new Hono()
       sortOrder: c.req.query("sortOrder"),
     });
 
-    const result = await leadsService.listLeads(query);
+    const organizationId = c.get("organizationId");
+
+    const result = await leadsService.listLeads(query, organizationId);
 
     return c.json({
       leads: result.data,

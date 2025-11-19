@@ -73,6 +73,7 @@ export const leads = pgTable('leads', {
   phone: varchar('phone', { length: 50 }),
   productId: varchar('product_id', { length: 100 }), // ID do produto (ex: g1-on, blackbox)
   source: varchar('source', { length: 200 }), // URL ou identificador da página/campanha
+  organizationId: text('organization_id'), // FK para organization (do auth-schema)
   countryId: uuid('country_id').references(() => countries.id),
   stateId: uuid('state_id').references(() => states.id),
   cityId: uuid('city_id').references(() => cities.id),

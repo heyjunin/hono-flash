@@ -11,25 +11,55 @@ import {
   leadsRateLimitMiddleware,
 } from "./middleware/rateLimit";
 import { requestIdMiddleware } from "./middleware/requestId";
+import { authMiddleware } from "./middleware/auth";
+import { authRoutes } from "./routes/auth";
+import { oauthRoutes } from "./routes/oauth";
+import { bullboardRoutes } from "./routes/bullboard";
 import { currencyRoutes } from "./routes/currency";
 import { docsRoutes } from "./routes/docs";
 import { geoRoutes } from "./routes/geo";
 import { leadsRoutes } from "./routes/leads";
+import { permissionsExampleRoutes } from "./routes/permissions-example";
 import { statsRoutes } from "./routes/stats";
 import { testRoutes } from "./routes/test";
-import type { AppVariables } from "./types";
+import { initializeProviders } from "./lib/auth/oauth/providers";
+import { initializeEmailQueue, closeEmailQueue } from "./queue/email.queue";
+import type { AppVariables, AuthType, OrganizationType } from "./types";
+import { organizationMiddleware } from "./middleware/organization";
+import { organizationRoutes } from "./routes/organizations";
 import { handleError } from "./utils/errors";
 import { healthCheck } from "./utils/health";
 import { logger } from "./utils/logger";
+import { env as appEnv } from "./config/env";
 
-const app = new Hono<{ Variables: AppVariables }>()
+const app = new Hono<{ Variables: AppVariables & AuthType & OrganizationType }>()
+  // Security Headers
+  .use("*", async (c, next) => {
+    // Security headers
+    c.header("X-Content-Type-Options", "nosniff");
+    c.header("X-Frame-Options", "DENY");
+    c.header("X-XSS-Protection", "1; mode=block");
+    c.header("Referrer-Policy", "strict-origin-when-cross-origin");
+    c.header("Permissions-Policy", "geolocation=(), microphone=(), camera=()");
+    
+    // CSP (Content Security Policy) - ajuste conforme necessário
+    if (appEnv.NODE_ENV === "production") {
+      c.header(
+        "Content-Security-Policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:;"
+      );
+    }
+    
+    await next();
+  })
   // Middleware de CORS
   .use(
     "*",
     cors({
-      origin: process.env.ALLOWED_ORIGINS?.split(",") || ["*"],
+      origin: appEnv.ALLOWED_ORIGINS,
       allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-      allowHeaders: ["Content-Type", "Authorization", "X-Request-ID"],
+      allowHeaders: ["Content-Type", "Authorization", "X-Request-ID", "X-Refresh-Token", "X-Organization-Id", "X-Organization-Slug"],
+      credentials: true,
     })
   )
   // Request ID
@@ -72,6 +102,20 @@ const app = new Hono<{ Variables: AppVariables }>()
     // Registra métricas
     await recordMetrics(endpoint, method, status, duration);
   })
+  // Middleware de autenticação (opcional - adiciona user/session ao contexto)
+  .use("*", authMiddleware)
+  // Middleware de organização (após autenticação)
+  .use("*", organizationMiddleware)
+  // Rotas de autenticação customizada
+  .route("/api/auth", authRoutes)
+  // Rotas OAuth
+  .route("/api/auth/oauth", oauthRoutes)
+  // Rotas de organizações
+  .route("/api/organizations", organizationRoutes)
+  // BullBoard dashboard (monitoramento de filas)
+  .route("/", bullboardRoutes)
+  // Rotas de permissões (exemplos de uso do sistema de auth/roles)
+  .route("/api/v1/permissions", permissionsExampleRoutes)
   // Rotas versionadas v1
   .use("/api/v1/currency/*", currencyRateLimitMiddleware)
   .route("/api/v1/currency", currencyRoutes)
@@ -137,8 +181,21 @@ const app = new Hono<{ Variables: AppVariables }>()
 // Inicia o servidor apenas se não estiver sendo importado (para testes)
 // @ts-ignore - Bun global is available at runtime
 if (typeof Bun !== "undefined" && import.meta.main) {
-  const port = parseInt(process.env.PORT || "3003", 10);
-  const hostname = process.env.HOST || "0.0.0.0";
+  const port = parseInt(appEnv.PORT || "3003", 10);
+  const hostname = appEnv.HOST || "0.0.0.0";
+
+  // Inicializa providers OAuth
+  const baseUrl = appEnv.API_BASE_URL || `http://${hostname}:${port}`;
+  initializeProviders(baseUrl);
+  logger.info("OAuth providers initialized");
+
+  // Inicializa apenas a fila de emails (worker roda separadamente)
+  const queue = initializeEmailQueue();
+  if (!queue) {
+    logger.warn('Email queue not initialized (Redis not available)');
+  } else {
+    logger.info('Email queue initialized (worker runs separately)');
+  }
 
   // @ts-ignore - Bun.serve is available at runtime
   const server = Bun.serve({
@@ -148,12 +205,16 @@ if (typeof Bun !== "undefined" && import.meta.main) {
   });
 
   logger.info(`🚀 Server running on http://${hostname}:${port}`);
+  logger.info(`📊 BullBoard dashboard available at http://${hostname}:${port}/admin/queues`);
 
   // Graceful shutdown
   const shutdown = async (signal: string) => {
     logger.info(`${signal} received, shutting down gracefully`);
     
     try {
+      // Fecha apenas a fila (worker é independente)
+      await closeEmailQueue();
+      
       // Para o servidor
       server.stop();
       

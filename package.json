@@ -1,15 +1,22 @@
 {
-  "name": "hono",
+  "name": "hono-flash",
   "type": "module",
   "scripts": {
     "dev": "bun run --watch src/index.ts",
+    "dev:api": "bun run --watch src/index.ts",
+    "dev:worker": "bun run --watch src/workers/email.worker.standalone.ts",
+    "dev:all": "bun run dev:api & bun run dev:worker",
     "build": "bun build src/index.ts --outdir dist",
+    "build:worker": "bun build src/workers/email.worker.standalone.ts --outdir dist/workers",
     "start": "bun dist/index.js",
+    "start:worker": "bun dist/workers/email.worker.standalone.js",
     "db:generate": "bunx drizzle-kit generate:pg",
     "db:migrate": "bun src/db/migrate.ts",
     "db:seed": "bun src/db/seeders/index.ts",
+    "db:enable-pgvector": "bun scripts/enable-pgvector.ts",
     "test": "bun test",
-    "test:e2e": "bun test tests/e2e"
+    "test:e2e": "bun test tests/e2e",
+    "generate:jwt-secret": "bun scripts/generate-jwt-secret.ts"
   },
   "dependencies": {
     "@hono/swagger-ui": "^0.5.2",
@@ -18,15 +25,24 @@
     "@upstash/qstash": "^2.8.4",
     "@upstash/ratelimit": "^2.0.7",
     "@upstash/redis": "^1.34.0",
+    "argon2": "^0.31.2",
     "dotenv": "^17.2.3",
     "drizzle-orm": "^0.29.0",
     "hono": "^4.10.6",
+    "jose": "^5.2.3",
     "nanoid": "^5.1.6",
     "pino": "^8.17.0",
     "pino-pretty": "^10.3.1",
-    "zod": "^3.22.4"
+    "resend": "^4.0.0",
+    "stripe": "^19.1.0",
+    "zod": "^3.22.4",
+    "bullmq": "^5.0.0",
+    "@bull-board/api": "^5.0.0",
+    "@bull-board/hono": "^5.0.0",
+    "ioredis": "^5.3.2"
   },
   "devDependencies": {
+    "@sendgrid/mail": "^8.1.3",
     "@types/node": "^20.11.17",
     "tsx": "^4.7.1",
     "typescript": "^5.8.3",

@@ -25,3 +25,21 @@ export async function fetchWithTimeout(
   }
 }
 
+/**
+ * Adiciona timeout a uma Promise
+ * Rejeita com erro se a Promise não resolver dentro do tempo especificado
+ */
+export async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  errorMessage?: string
+): Promise<T> {
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    setTimeout(() => {
+      reject(new Error(errorMessage || `Operation timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+  });
+
+  return Promise.race([promise, timeoutPromise]);
+}
+

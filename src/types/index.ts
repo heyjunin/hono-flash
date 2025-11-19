@@ -40,6 +40,19 @@ export interface AppVariables {
   requestId: string;
 }
 
+// Tipos de autenticação customizada
+export type { AuthType } from "../lib/auth";
+
+// Tipo para organização no contexto
+export interface OrganizationType {
+  organizationId: string | null;
+  organization: {
+    id: string;
+    name: string;
+    slug: string;
+  } | null;
+}
+
 // Tipo para resposta paginada
 export interface PaginatedResponse<T> {
   data: T[];

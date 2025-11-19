@@ -6,7 +6,7 @@ const openApiSchema = {
   openapi: '3.0.0',
   info: {
     version: '1.0.0',
-    title: 'Hono Microservice API',
+    title: 'Hono Flash API',
     description: 'API para conversão de moedas, geolocalização e captura de leads',
   },
   servers: [

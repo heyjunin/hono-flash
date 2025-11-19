@@ -1,4 +1,6 @@
-# Hono Microservice Boilerplate
+# Hono Flash
+
+> Um boilerplate completo e production-ready para microserviços usando Hono
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-blue)](https://www.typescriptlang.org/)
 [![Bun](https://img.shields.io/badge/Bun-Latest-000000)](https://bun.sh/)
@@ -13,6 +15,7 @@ Um boilerplate completo e production-ready para microserviços usando Hono, Driz
 - 🗄️ **Drizzle ORM** - ORM moderno e type-safe para PostgreSQL
 - 💾 **PostgreSQL (Neon)** - Banco de dados serverless
 - ⚡ **Upstash Redis** - Cache e rate limiting
+- 📧 **BullMQ** - Sistema de filas para processamento de emails
 - ✅ **Zod Validation** - Validação de schemas type-safe
 - 📝 **Pino Logging** - Logging estruturado profissional
 - 🔒 **Rate Limiting** - Proteção contra abuso
@@ -40,8 +43,8 @@ Um boilerplate completo e production-ready para microserviços usando Hono, Driz
 1. **Clone e instale dependências:**
 
 ```bash
-git clone <repository-url>
-cd hono
+git clone https://github.com/heyjunin/hono-flash.git
+cd hono-flash
 bun install
 ```
 
@@ -123,7 +126,7 @@ Documentação completa disponível em:
 ## 📁 Estrutura do Projeto
 
 ```
-hono/
+hono-flash/
 ├── src/
 │   ├── index.ts              # App principal e configuração
 │   ├── routes/               # Rotas da API
@@ -155,6 +158,12 @@ hono/
 │   │   └── seeders/          # Data seeders
 │   ├── cache/                # Cache layer
 │   │   └── redis.ts          # Redis client
+│   ├── queue/                # Queue system
+│   │   ├── email.queue.ts    # Email queue
+│   │   └── redis-adapter.ts # Redis adapter for BullMQ
+│   ├── workers/              # Background workers
+│   │   ├── email.worker.ts   # Email worker logic
+│   │   └── email.worker.standalone.ts  # Standalone worker entry point
 │   ├── utils/                # Utilitários
 │   │   ├── validation.ts     # Zod schemas
 │   │   ├── errors.ts         # Error handling
@@ -206,20 +215,56 @@ hono/
 
 ```bash
 # Desenvolvimento
-bun run dev              # Inicia servidor em modo watch
+bun run dev              # Inicia servidor em modo watch (alias para dev:api)
+bun run dev:api          # Inicia apenas a API em modo watch
+bun run dev:worker       # Inicia apenas o worker de emails em modo watch
+bun run dev:all          # Inicia API e worker juntos (em background)
 
 # Build
-bun run build            # Build para produção
+bun run build            # Build da API para produção
+bun run build:worker     # Build do worker para produção
 bun run start            # Inicia servidor de produção
+bun run start:worker     # Inicia worker de produção
 
 # Database
 bun run db:generate      # Gera migrations do Drizzle
 bun run db:migrate       # Aplica migrations
 bun run db:seed          # Executa seeders
+bun run db:enable-pgvector  # Habilita extensão pgvector no PostgreSQL
+
+# Utilitários
+bun run generate:jwt-secret  # Gera uma JWT_SECRET segura
 
 # Testes
 bun test                 # Executa todos os testes
 bun test:e2e             # Executa apenas testes E2E
+```
+
+### 🔄 Worker de Emails
+
+O worker de emails processa jobs da fila de forma independente da API. Para desenvolvimento:
+
+**Opção 1: Terminais separados (recomendado)**
+```bash
+# Terminal 1: API
+bun run dev:api
+
+# Terminal 2: Worker
+bun run dev:worker
+```
+
+**Opção 2: Script único (em background)**
+```bash
+bun run dev:all
+```
+
+**Produção:**
+```bash
+# Terminal 1: API
+bun run start
+
+# Terminal 2: Worker
+bun run start:worker
 ```
 
 ## ⚙️ Variáveis de Ambiente
@@ -281,6 +326,11 @@ O microserviço pode ser deployado em várias plataformas:
 1. Siga os padrões em [.cursorrules](.cursorrules)
 2. Consulte o [Guia de Desenvolvimento](./docs/DEVELOPMENT.md)
 3. Adicione testes E2E
+
+## 📦 Repositório
+
+- **GitHub:** [heyjunin/hono-flash](https://github.com/heyjunin/hono-flash)
+- **Clone:** `git clone https://github.com/heyjunin/hono-flash.git`
 
 ## 🤝 Contribuindo
 
